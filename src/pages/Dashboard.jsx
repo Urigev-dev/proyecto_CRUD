@@ -1,5 +1,4 @@
 // src/pages/Dashboard.jsx
-// src/pages/Dashboard.jsx
 import { useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { useCourses } from "../hooks/useCourses";
@@ -20,7 +19,7 @@ export default function Dashboard() {
   const [editingId, setEditingId] = useState(null);
   const [filtroNivel, setFiltroNivel] = useState("Todos");
 
-  // 🔹 Cursos del usuario desde el hook reutilizable
+  // 🔹 Cursos del usuario desde el hook reutilizable (tiempo real)
   const { cursos, loadingCursos } = useCourses(user?.uid);
 
   const resetForm = () => {
@@ -87,7 +86,7 @@ export default function Dashboard() {
 
     try {
       await deleteCourseById(id);
-      // No es necesario tocar estado aquí: el listener del hook actualiza la lista
+      // No tocamos estado: el listener (onSnapshot) refresca automáticamente
     } catch (error) {
       console.error("Error al eliminar curso:", error);
       alert("Ocurrió un error al eliminar el curso.");
