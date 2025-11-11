@@ -1,19 +1,13 @@
 // src/pages/Dashboard.jsx
-import { useEffect, useState } from "react";
-import {
-  collection,
-  query,
-  where,
-  onSnapshot,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  serverTimestamp,
-  orderBy,
-} from "firebase/firestore";
-import { db } from "../firebase";
+// src/pages/Dashboard.jsx
+import { useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { useCourses } from "../hooks/useCourses";
+import {
+  createCourse,
+  updateCourse,
+  deleteCourseById,
+} from "../services/courseService";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -23,42 +17,11 @@ export default function Dashboard() {
   const [precio, setPrecio] = useState("");
   const [nivel, setNivel] = useState("Básico");
 
-  const [cursos, setCursos] = useState([]);
-  const [loadingCursos, setLoadingCursos] = useState(true);
   const [editingId, setEditingId] = useState(null);
   const [filtroNivel, setFiltroNivel] = useState("Todos");
 
-  // 🔹 1. Listener en tiempo real a los cursos del usuario
-  useEffect(() => {
-    if (!user) return;
-
-    const cursosRef = collection(db, "cursos");
-    const q = query(
-      cursosRef,
-      where("uid", "==", user.uid),
-      orderBy("createdAt", "desc")
-    );
-
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        console.log("Snapshot Dashboard, total cursos:", snapshot.docs.length);
-
-        const data = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...docSnap.data(),
-        }));
-        setCursos(data);
-        setLoadingCursos(false);
-      },
-      (error) => {
-        console.error("Error al obtener cursos:", error);
-        setLoadingCursos(false);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [user]);
+  // 🔹 Cursos del usuario desde el hook reutilizable
+  const { cursos, loadingCursos } = useCourses(user?.uid);
 
   const resetForm = () => {
     setNombre("");
@@ -68,7 +31,6 @@ export default function Dashboard() {
     setEditingId(null);
   };
 
-  // 🔹 2. Guardar / actualizar curso (optimista para alta y edición)
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -84,46 +46,22 @@ export default function Dashboard() {
         return;
       }
 
-      const payload = {
-        nombre: nombre.trim(),
-        descripcion: descripcion.trim(),
-        precio: precioNumber,
-        nivel,
-        uid: user.uid,
-        updatedAt: serverTimestamp(),
-      };
-
-      const cursosRef = collection(db, "cursos");
-
       if (editingId) {
-        // 🔸 Edición en Firestore
-        const docRef = doc(db, "cursos", editingId);
-        await updateDoc(docRef, payload);
-
-        // ✅ Actualización optimista en el estado
-        setCursos((prev) =>
-          prev.map((curso) =>
-            curso.id === editingId
-              ? { ...curso, ...payload }
-              : curso
-          )
-        );
-      } else {
-        // 🔸 Alta de curso en Firestore
-        const docRef = await addDoc(cursosRef, {
-          ...payload,
-          createdAt: serverTimestamp(),
+        // 🔸 Actualizar curso existente
+        await updateCourse(editingId, {
+          nombre,
+          descripcion,
+          precio: precioNumber,
+          nivel,
         });
-
-        // ✅ Actualización optimista en el estado
-        setCursos((prev) => [
-          {
-            id: docRef.id,
-            ...payload,
-            createdAt: new Date(), // Firestore luego ajusta con el snapshot real
-          },
-          ...prev,
-        ]);
+      } else {
+        // 🔸 Crear nuevo curso
+        await createCourse(user.uid, {
+          nombre,
+          descripcion,
+          precio: precioNumber,
+          nivel,
+        });
       }
 
       resetForm();
@@ -141,7 +79,6 @@ export default function Dashboard() {
     setEditingId(curso.id);
   };
 
-  // 🔹 3. Eliminar curso (optimista + tiempo real)
   const handleDelete = async (id) => {
     const confirmDelete = window.confirm(
       "¿Seguro que deseas eliminar este curso?"
@@ -149,11 +86,8 @@ export default function Dashboard() {
     if (!confirmDelete) return;
 
     try {
-      await deleteDoc(doc(db, "cursos", id));
-
-      // ✅ Actualización optimista: quitamos el curso del estado inmediatamente
-      setCursos((prev) => prev.filter((curso) => curso.id !== id));
-      // Luego el onSnapshot volverá a dispararse y confirmará el cambio
+      await deleteCourseById(id);
+      // No es necesario tocar estado aquí: el listener del hook actualiza la lista
     } catch (error) {
       console.error("Error al eliminar curso:", error);
       alert("Ocurrió un error al eliminar el curso.");

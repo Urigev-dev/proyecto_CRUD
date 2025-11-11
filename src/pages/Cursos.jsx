@@ -1,33 +1,23 @@
 // src/pages/Cursos.jsx
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
-import { db } from "../firebase";
+import { listenPublicCourses } from "../services/courseService";
 
 export default function Cursos() {
   const [cursos, setCursos] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const cursosRef = collection(db, "cursos");
-    const q = query(cursosRef, orderBy("createdAt", "desc"));
-
-    const unsub = onSnapshot(
-      q,
-      (snapshot) => {
-        const data = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...docSnap.data(),
-        }));
+    const unsubscribe = listenPublicCourses(
+      (data) => {
         setCursos(data);
         setLoading(false);
       },
-      (err) => {
-        console.error("Error al cargar cursos públicos:", err);
+      () => {
         setLoading(false);
       }
     );
 
-    return () => unsub();
+    return () => unsubscribe();
   }, []);
 
   return (
